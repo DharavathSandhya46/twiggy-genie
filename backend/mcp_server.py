@@ -184,12 +184,15 @@ async def search_restaurants(
                 if str(dish["restaurant_id"]) == str(restaurant["id"])
             ]
 
-            has_veg_dish = any(
-                dish.get("veg_type", "").lower() == "veg"
-                for dish in restaurant_dishes
+            all_vegetarian = (
+                bool(restaurant_dishes)
+                and all(
+                    str(dish.get("veg_type", "")).strip().lower() == "veg"
+                    for dish in restaurant_dishes
+                )
             )
 
-            if not has_veg_dish:
+            if not all_vegetarian:
                 continue
 
         results.append(restaurant)
@@ -211,7 +214,49 @@ async def get_menu(restaurant_id: str) -> str:
         if str(dish["restaurant_id"]) == str(restaurant_id)
     ]
 
-    return json.dumps(results, default=str)
+    user_id = get_user_id()
+    db = get_db()
+
+    try:
+
+        user = db.query(User).filter(
+            User.id == user_id
+        ).first()
+
+        if not user:
+            return "User not found."
+
+        diet = (user.diet or "").strip().lower()
+
+        if diet == "veg":
+
+            results = [
+                dish for dish in results
+                if (dish.get("veg_type") or "").strip().lower() == "veg"
+            ]
+
+        elif diet == "jain":
+
+            results = [
+                dish for dish in results
+                if (dish.get("veg_type") or "").strip().lower() == "veg"
+                and dish.get("jain_friendly", False)
+            ]
+
+        elif diet == "eggetarian":
+
+            results = [
+                dish for dish in results
+                if (dish.get("veg_type") or "").strip().lower() in ("veg", "egg")
+            ]
+
+        elif diet != "nonveg":
+            return "Invalid diet preference."
+
+        return json.dumps(results, default=str)
+
+    finally:
+        db.close()
 
 
 # =====================================================
@@ -338,7 +383,6 @@ async def add_to_cart(
     except Exception as error:
 
         db.rollback()
-
         print("ADD TO CART ERROR:", str(error))
 
         return "Unable to add item due to a server error."
@@ -468,8 +512,7 @@ async def preview_order() -> str:
             for item in items
         )
 
-        if total > 2000:
-            return "Order exceeds ₹2000. Please reduce your cart."
+        invalidate_pending_confirmations(db, user_id)
 
         confirmation_id = secrets.token_urlsafe(16)
 
@@ -484,7 +527,7 @@ async def preview_order() -> str:
         db.commit()
 
         result = {
-            "message": "Please confirm your order before placing it.",
+            "message": "Please review your order and confirm before placing it.",
             "confirmation_id": confirmation_id,
             "items": [
                 {
@@ -496,6 +539,8 @@ async def preview_order() -> str:
                 for item in items
             ],
             "total": total,
+            "high_value_order": total > 2000,
+            "requires_additional_confirmation": total > 2000,
             "expires_in_minutes": 10
         }
 
@@ -504,6 +549,8 @@ async def preview_order() -> str:
     except Exception as error:
 
         db.rollback()
+        print("PREVIEW ORDER ERROR:", str(error))
+
         return f"Unable to preview order: {str(error)}"
 
     finally:
@@ -515,7 +562,10 @@ async def preview_order() -> str:
 # =====================================================
 
 @mcp.tool()
-async def place_order(confirmation_id: str) -> str:
+async def place_order(
+    confirmation_id: str,
+    high_value_confirmed: bool = False
+) -> str:
 
     user_id = get_user_id()
     db = get_db()
@@ -548,8 +598,20 @@ async def place_order(confirmation_id: str) -> str:
             for item in items
         )
 
-        if total > 2000:
-            return "Order exceeds ₹2000."
+        # SERVER-SIDE EXTRA CONFIRMATION
+
+        if total > 2000 and high_value_confirmed is not True:
+
+            return json.dumps({
+                "status": "ADDITIONAL_CONFIRMATION_REQUIRED",
+                "message": (
+                    "This order exceeds ₹2000. "
+                    "Please provide additional explicit confirmation "
+                    "before placing this order."
+                ),
+                "total": total,
+                "confirmation_id": confirmation_id
+            })
 
         order_items = [
             {
@@ -588,6 +650,8 @@ async def place_order(confirmation_id: str) -> str:
     except Exception as error:
 
         db.rollback()
+        print("PLACE ORDER ERROR:", str(error))
+
         return f"Unable to place order: {str(error)}"
 
     finally:
