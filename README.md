@@ -132,7 +132,7 @@ twiggy-genie/
 
 ```bash
 
-git clone YOUR\_GITHUB\_REPOSITORY\_URL
+git clone https://github.com/DharavathSandhya46/twiggy-genie.git
 
 cd twiggy-genie
 
@@ -315,4 +315,5 @@ Twiggy Genie demonstrates how conversational AI and Model Context Protocol can w
 
 
 \*\*Developed for AccioJob India AI Open 2026 – Full Stack Developer Track.\*\*
+
 
