@@ -25,8 +25,9 @@ st.set_page_config(
     layout="wide"
 )
 
-API_URL = "http://127.0.0.1:8000"
-MCP_URL = "http://127.0.0.1:8000/mcp"
+BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
+API_URL = BACKEND_URL
+MCP_URL = f"{BACKEND_URL}/mcp"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
@@ -2497,5 +2498,6 @@ st.divider()
 st.caption(
     "Twiggy Genie | Powered by Gemini AI and MCP"
 )
+
 
 
