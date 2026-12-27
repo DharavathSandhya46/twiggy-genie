@@ -21,7 +21,6 @@ from orders import Order, OrderConfirmation
 # =====================================================
 
 def normalize_allergen(value):
-
     value = str(value).strip().lower().replace("_", " ").replace("-", " ")
 
     aliases = {
@@ -46,12 +45,10 @@ def normalize_allergen(value):
 
 
 def parse_allergens(value, source_name):
-
     if value is None or value == "":
         return set()
 
     if isinstance(value, str):
-
         try:
             value = json.loads(value)
         except json.JSONDecodeError:
@@ -78,11 +75,9 @@ def parse_allergens(value, source_name):
 class TwiggyTokenVerifier(TokenVerifier):
 
     async def verify_token(self, token: str) -> Optional[AccessToken]:
-
         db = SessionLocal()
 
         try:
-
             user = db.query(User).filter(
                 User.token == token
             ).first()
@@ -104,7 +99,6 @@ class TwiggyTokenVerifier(TokenVerifier):
 
 
 def get_user_id():
-
     access_token = get_access_token()
 
     if not access_token:
@@ -122,7 +116,6 @@ def get_db():
 # =====================================================
 
 def invalidate_pending_confirmations(db, user_id):
-
     db.query(OrderConfirmation).filter(
         OrderConfirmation.user_id == user_id,
         OrderConfirmation.used == 0
@@ -168,31 +161,29 @@ async def search_restaurants(
 
     for restaurant in restaurants:
 
-        if restaurant["city"].lower() != city.lower():
+        # CITY FILTER
+        if restaurant["city"].strip().lower() != city.strip().lower():
             continue
 
-        if cuisine and cuisine.lower() not in restaurant["cuisine"].lower():
+        # CUISINE FILTER
+        if cuisine and cuisine.strip().lower() not in restaurant["cuisine"].strip().lower():
             continue
 
+        # RATING FILTER
         if restaurant["rating"] < min_rating:
             continue
 
+        # VEGETARIAN FILTER
+        # Include restaurants having at least one vegetarian dish.
         if veg_only:
 
-            restaurant_dishes = [
-                dish for dish in dishes
-                if str(dish["restaurant_id"]) == str(restaurant["id"])
-            ]
-
-            all_vegetarian = (
-                bool(restaurant_dishes)
-                and all(
-                    str(dish.get("veg_type", "")).strip().lower() == "veg"
-                    for dish in restaurant_dishes
-                )
+            has_vegetarian_dishes = any(
+                str(dish.get("restaurant_id")) == str(restaurant["id"])
+                and str(dish.get("veg_type", "")).strip().lower() == "veg"
+                for dish in dishes
             )
 
-            if not all_vegetarian:
+            if not has_vegetarian_dishes:
                 continue
 
         results.append(restaurant)
@@ -218,7 +209,6 @@ async def get_menu(restaurant_id: str) -> str:
     db = get_db()
 
     try:
-
         user = db.query(User).filter(
             User.id == user_id
         ).first()
@@ -229,14 +219,12 @@ async def get_menu(restaurant_id: str) -> str:
         diet = (user.diet or "").strip().lower()
 
         if diet == "veg":
-
             results = [
                 dish for dish in results
                 if (dish.get("veg_type") or "").strip().lower() == "veg"
             ]
 
         elif diet == "jain":
-
             results = [
                 dish for dish in results
                 if (dish.get("veg_type") or "").strip().lower() == "veg"
@@ -244,7 +232,6 @@ async def get_menu(restaurant_id: str) -> str:
             ]
 
         elif diet == "eggetarian":
-
             results = [
                 dish for dish in results
                 if (dish.get("veg_type") or "").strip().lower() in ("veg", "egg")
@@ -276,7 +263,6 @@ async def add_to_cart(
     db = get_db()
 
     try:
-
         from main import dishes
 
         dish = next(
@@ -295,7 +281,6 @@ async def add_to_cart(
             return "User not found."
 
         # DIET VALIDATION
-
         diet = (user.diet or "").strip().lower()
         veg_type = (dish.get("veg_type") or "").strip().lower()
 
@@ -314,9 +299,7 @@ async def add_to_cart(
             return "Rejected: Invalid diet preference."
 
         # ALLERGEN VALIDATION
-
         try:
-
             user_allergens = parse_allergens(
                 user.allergens,
                 "user profile"
@@ -328,7 +311,6 @@ async def add_to_cart(
             )
 
         except ValueError as error:
-
             print("ALLERGEN DATA ERROR:", error)
 
             return (
@@ -339,28 +321,24 @@ async def add_to_cart(
         unsafe = user_allergens.intersection(dish_allergens)
 
         if unsafe:
-
             return (
                 "Rejected: Dish contains restricted allergens: "
                 + ", ".join(sorted(unsafe))
             )
 
         # ADD TO CART
-
         item = db.query(CartItem).filter(
             CartItem.user_id == user_id,
             CartItem.dish_id == dish_id
         ).first()
 
         if item:
-
             if item.quantity + quantity > 10:
                 return "Maximum quantity of 10 per dish exceeded."
 
             item.quantity += quantity
 
         else:
-
             item = CartItem(
                 user_id=user_id,
                 dish_id=dish_id,
@@ -372,7 +350,6 @@ async def add_to_cart(
             db.add(item)
 
         invalidate_pending_confirmations(db, user_id)
-
         db.commit()
 
         return (
@@ -381,10 +358,8 @@ async def add_to_cart(
         )
 
     except Exception as error:
-
         db.rollback()
         print("ADD TO CART ERROR:", str(error))
-
         return "Unable to add item due to a server error."
 
     finally:
@@ -408,7 +383,6 @@ async def remove_from_cart(
     db = get_db()
 
     try:
-
         item = db.query(CartItem).filter(
             CartItem.user_id == user_id,
             CartItem.dish_id == dish_id
@@ -421,17 +395,14 @@ async def remove_from_cart(
         old_quantity = item.quantity
 
         if quantity is None or quantity >= old_quantity:
-
             db.delete(item)
             removed_quantity = old_quantity
 
         else:
-
             item.quantity -= quantity
             removed_quantity = quantity
 
         invalidate_pending_confirmations(db, user_id)
-
         db.commit()
 
         return (
@@ -440,7 +411,6 @@ async def remove_from_cart(
         )
 
     except Exception as error:
-
         db.rollback()
         return f"Unable to remove item: {str(error)}"
 
@@ -459,7 +429,6 @@ async def view_cart() -> str:
     db = get_db()
 
     try:
-
         items = db.query(CartItem).filter(
             CartItem.user_id == user_id
         ).all()
@@ -499,7 +468,6 @@ async def preview_order() -> str:
     db = get_db()
 
     try:
-
         items = db.query(CartItem).filter(
             CartItem.user_id == user_id
         ).all()
@@ -547,10 +515,8 @@ async def preview_order() -> str:
         return json.dumps(result)
 
     except Exception as error:
-
         db.rollback()
         print("PREVIEW ORDER ERROR:", str(error))
-
         return f"Unable to preview order: {str(error)}"
 
     finally:
@@ -571,7 +537,6 @@ async def place_order(
     db = get_db()
 
     try:
-
         confirmation = db.query(OrderConfirmation).filter(
             OrderConfirmation.confirmation_id == confirmation_id,
             OrderConfirmation.user_id == user_id
@@ -599,9 +564,7 @@ async def place_order(
         )
 
         # SERVER-SIDE EXTRA CONFIRMATION
-
         if total > 2000 and high_value_confirmed is not True:
-
             return json.dumps({
                 "status": "ADDITIONAL_CONFIRMATION_REQUIRED",
                 "message": (
@@ -648,10 +611,8 @@ async def place_order(
         })
 
     except Exception as error:
-
         db.rollback()
         print("PLACE ORDER ERROR:", str(error))
-
         return f"Unable to place order: {str(error)}"
 
     finally:
@@ -669,7 +630,6 @@ async def track_order(order_id: int) -> str:
     db = get_db()
 
     try:
-
         order = db.query(Order).filter(
             Order.id == order_id,
             Order.user_id == user_id
@@ -689,7 +649,6 @@ async def track_order(order_id: int) -> str:
         return json.dumps(result)
 
     except Exception as error:
-
         print("TRACK ORDER ERROR:", str(error))
         return "Unable to retrieve order details."
 
@@ -708,7 +667,6 @@ async def cancel_order(order_id: int) -> str:
     db = get_db()
 
     try:
-
         order = db.query(Order).filter(
             Order.id == order_id,
             Order.user_id == user_id
@@ -721,7 +679,6 @@ async def cancel_order(order_id: int) -> str:
             return "Only placed orders can be cancelled."
 
         order.status = "CANCELLED"
-
         db.commit()
 
         return json.dumps({
@@ -731,7 +688,6 @@ async def cancel_order(order_id: int) -> str:
         })
 
     except Exception as error:
-
         db.rollback()
         return f"Unable to cancel order: {str(error)}"
 
@@ -750,7 +706,6 @@ async def get_order_history() -> str:
     db = get_db()
 
     try:
-
         orders = db.query(Order).filter(
             Order.user_id == user_id
         ).order_by(
@@ -763,7 +718,6 @@ async def get_order_history() -> str:
         result = []
 
         for order in orders:
-
             result.append({
                 "order_id": order.id,
                 "items": json.loads(order.items),
@@ -775,7 +729,6 @@ async def get_order_history() -> str:
         return json.dumps(result, default=str)
 
     except Exception as error:
-
         print("ORDER HISTORY ERROR:", str(error))
         return "Unable to retrieve your order history."
 
