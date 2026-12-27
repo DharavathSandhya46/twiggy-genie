@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 import json
 import math
 
+from mcp.server.transport_security import TransportSecuritySettings
+
 from auth import router as auth_router
 from cart import router as cart_router
 from orders import router as orders_router
@@ -12,10 +14,19 @@ from mcp_server import mcp
 
 
 # --------------------------------------------------
-# MCP APPLICATION AND LIFESPAN
+# MCP APPLICATION AND RENDER HOST SECURITY
 # --------------------------------------------------
 
-mcp_app = mcp.streamable_http_app()
+mcp_app = mcp.streamable_http_app(
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "twiggy-genie-backend-tfg0.onrender.com",
+            "127.0.0.1:*",
+            "localhost:*"
+        ]
+    )
+)
 
 
 @asynccontextmanager
@@ -99,10 +110,7 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 
 def calculate_delivery_eta(distance, prep_minutes):
 
-    # Average delivery speed: 25 km/hour
     travel_minutes = (distance / 25) * 60
-
-    # Add 5 minutes for restaurant handover
     eta = prep_minutes + travel_minutes + 5
 
     return round(eta)
@@ -134,7 +142,7 @@ def health():
 
 
 # --------------------------------------------------
-# SEARCH RESTAURANTS WITH FILTERS AND DELIVERY ETA
+# SEARCH RESTAURANTS
 # --------------------------------------------------
 
 @app.get("/restaurants")
@@ -153,9 +161,7 @@ def get_restaurants(
     max_eta: int = None
 ):
 
-    # Coordinates must be provided together
     if (user_lat is None) != (user_lng is None):
-
         raise HTTPException(
             status_code=400,
             detail="Please provide both user_lat and user_lng"
@@ -165,81 +171,62 @@ def get_restaurants(
 
     for restaurant in restaurants:
 
-        # City filter
         if city and restaurant["city"].lower() != city.lower():
             continue
 
-        # Cuisine filter
         if cuisine and cuisine.lower() not in restaurant["cuisine"].lower():
             continue
 
-        # Restaurant rating filter
         if min_rating is not None and restaurant["rating"] < min_rating:
             continue
 
-        # Open restaurant filter
         if open_only is not None and restaurant["is_open"] != open_only:
             continue
 
-        # Price band filter
         if price_band is not None and restaurant["price_band"] > price_band:
             continue
 
-        # Get dishes belonging to this restaurant
         restaurant_dishes = [
             d for d in dishes
             if d["restaurant_id"] == restaurant["id"]
         ]
 
-        # Vegetarian / non-vegetarian filter
         if veg_type:
-
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["veg_type"].lower() == veg_type.lower()
             ]
 
-        # Maximum dish price filter
         if max_price is not None:
-
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["price"] <= max_price
             ]
 
-        # Maximum preparation time filter
         if max_prep_minutes is not None:
-
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["prep_minutes"] <= max_prep_minutes
             ]
 
-        # Minimum dish rating filter
         if min_dish_rating is not None:
-
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["rating"] >= min_dish_rating
             ]
 
-        # Exclude restaurants without matching dishes
         if not restaurant_dishes:
-
             if any([
                 veg_type,
                 max_price is not None,
                 max_prep_minutes is not None,
                 min_dish_rating is not None
             ]):
-
                 continue
 
         restaurant_data = restaurant.copy()
-
         restaurant_data["matching_dishes_count"] = len(restaurant_dishes)
 
-        # Calculate distance and delivery ETA
         if user_lat is not None and user_lng is not None:
 
             distance = calculate_distance(
@@ -251,21 +238,14 @@ def get_restaurants(
 
             restaurant_data["distance_km"] = round(distance, 2)
 
-            # Use quickest matching dish preparation time
-            if restaurant_dishes:
-
-                prep_time = min(
-                    d["prep_minutes"] for d in restaurant_dishes
-                )
-
-            else:
-                prep_time = 0
+            prep_time = (
+                min(d["prep_minutes"] for d in restaurant_dishes)
+                if restaurant_dishes else 0
+            )
 
             eta = calculate_delivery_eta(distance, prep_time)
-
             restaurant_data["delivery_eta_minutes"] = eta
 
-            # Maximum delivery ETA filter
             if max_eta is not None and eta > max_eta:
                 continue
 
@@ -285,7 +265,6 @@ def get_restaurants(
 def get_restaurant(restaurant_id: str):
 
     for restaurant in restaurants:
-
         if restaurant["id"] == restaurant_id:
             return restaurant
 
@@ -296,7 +275,7 @@ def get_restaurant(restaurant_id: str):
 
 
 # --------------------------------------------------
-# GET RESTAURANT MENU WITH FILTERS
+# GET RESTAURANT MENU
 # --------------------------------------------------
 
 @app.get("/restaurants/{restaurant_id}/menu")
@@ -314,7 +293,6 @@ def get_menu(
     )
 
     if not restaurant_exists:
-
         raise HTTPException(
             status_code=404,
             detail="Restaurant not found"
@@ -325,41 +303,31 @@ def get_menu(
         if d["restaurant_id"] == restaurant_id
     ]
 
-    # Vegetarian / non-vegetarian filter
     if veg_type:
-
         result = [
             d for d in result
             if d["veg_type"].lower() == veg_type.lower()
         ]
 
-    # Maximum price filter
     if max_price is not None:
-
         result = [
             d for d in result
             if d["price"] <= max_price
         ]
 
-    # Jain-friendly filter
     if jain_friendly is not None:
-
         result = [
             d for d in result
             if d["jain_friendly"] == jain_friendly
         ]
 
-    # Preparation time filter
     if max_prep_minutes is not None:
-
         result = [
             d for d in result
             if d["prep_minutes"] <= max_prep_minutes
         ]
 
-    # Minimum dish rating filter
     if min_rating is not None:
-
         result = [
             d for d in result
             if d["rating"] >= min_rating
