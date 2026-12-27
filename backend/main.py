@@ -32,7 +32,8 @@ app = FastAPI(
     title="Twiggy Genie",
     description="AI Powered Food Ordering Platform",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    redirect_slashes=False
 )
 
 
@@ -375,7 +376,4 @@ def get_menu(
 # MOUNT MCP SERVER
 # --------------------------------------------------
 
-# Streamable HTTP MCP endpoint:
-# http://127.0.0.1:8000/mcp
-
-app.mount("/mcp", mcp_app)
+app.mount("/", mcp_app)
