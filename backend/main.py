@@ -15,7 +15,6 @@ from mcp_server import mcp
 # MCP APPLICATION AND LIFESPAN
 # --------------------------------------------------
 
-# Create the MCP HTTP application before starting the lifespan.
 mcp_app = mcp.streamable_http_app()
 
 
@@ -114,6 +113,7 @@ def calculate_delivery_eta(distance, prep_minutes):
 
 @app.get("/")
 def home():
+
     return {
         "message": "Welcome to Twiggy Genie!",
         "status": "Running"
@@ -126,7 +126,10 @@ def home():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy"}
+
+    return {
+        "status": "healthy"
+    }
 
 
 # --------------------------------------------------
@@ -151,6 +154,7 @@ def get_restaurants(
 
     # Coordinates must be provided together
     if (user_lat is None) != (user_lng is None):
+
         raise HTTPException(
             status_code=400,
             detail="Please provide both user_lat and user_lng"
@@ -188,6 +192,7 @@ def get_restaurants(
 
         # Vegetarian / non-vegetarian filter
         if veg_type:
+
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["veg_type"].lower() == veg_type.lower()
@@ -195,6 +200,7 @@ def get_restaurants(
 
         # Maximum dish price filter
         if max_price is not None:
+
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["price"] <= max_price
@@ -202,6 +208,7 @@ def get_restaurants(
 
         # Maximum preparation time filter
         if max_prep_minutes is not None:
+
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["prep_minutes"] <= max_prep_minutes
@@ -209,6 +216,7 @@ def get_restaurants(
 
         # Minimum dish rating filter
         if min_dish_rating is not None:
+
             restaurant_dishes = [
                 d for d in restaurant_dishes
                 if d["rating"] >= min_dish_rating
@@ -216,12 +224,14 @@ def get_restaurants(
 
         # Exclude restaurants without matching dishes
         if not restaurant_dishes:
+
             if any([
                 veg_type,
                 max_price is not None,
                 max_prep_minutes is not None,
                 min_dish_rating is not None
             ]):
+
                 continue
 
         restaurant_data = restaurant.copy()
@@ -240,11 +250,13 @@ def get_restaurants(
 
             restaurant_data["distance_km"] = round(distance, 2)
 
-            # Use the quickest matching dish's preparation time
+            # Use quickest matching dish preparation time
             if restaurant_dishes:
+
                 prep_time = min(
                     d["prep_minutes"] for d in restaurant_dishes
                 )
+
             else:
                 prep_time = 0
 
@@ -272,6 +284,7 @@ def get_restaurants(
 def get_restaurant(restaurant_id: str):
 
     for restaurant in restaurants:
+
         if restaurant["id"] == restaurant_id:
             return restaurant
 
@@ -300,6 +313,7 @@ def get_menu(
     )
 
     if not restaurant_exists:
+
         raise HTTPException(
             status_code=404,
             detail="Restaurant not found"
@@ -312,6 +326,7 @@ def get_menu(
 
     # Vegetarian / non-vegetarian filter
     if veg_type:
+
         result = [
             d for d in result
             if d["veg_type"].lower() == veg_type.lower()
@@ -319,6 +334,7 @@ def get_menu(
 
     # Maximum price filter
     if max_price is not None:
+
         result = [
             d for d in result
             if d["price"] <= max_price
@@ -326,6 +342,7 @@ def get_menu(
 
     # Jain-friendly filter
     if jain_friendly is not None:
+
         result = [
             d for d in result
             if d["jain_friendly"] == jain_friendly
@@ -333,6 +350,7 @@ def get_menu(
 
     # Preparation time filter
     if max_prep_minutes is not None:
+
         result = [
             d for d in result
             if d["prep_minutes"] <= max_prep_minutes
@@ -340,6 +358,7 @@ def get_menu(
 
     # Minimum dish rating filter
     if min_rating is not None:
+
         result = [
             d for d in result
             if d["rating"] >= min_rating
@@ -356,5 +375,7 @@ def get_menu(
 # MOUNT MCP SERVER
 # --------------------------------------------------
 
-# Keep this at the very bottom, after all FastAPI routes.
-app.mount("/", mcp_app)
+# Streamable HTTP MCP endpoint:
+# http://127.0.0.1:8000/mcp
+
+app.mount("/mcp", mcp_app)
